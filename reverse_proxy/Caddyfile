@@ -1,0 +1,44 @@
+# Caddyfile de referencia para exponer Frigate + go2rtc por HTTPS, sin VPN,
+# detrás de un dominio propio o un DDNS (ej. DuckDNS).
+#
+# Caddy obtiene y renueva el certificado TLS automáticamente (Let's Encrypt)
+# apenas el dominio resuelve a tu IP pública y el puerto 443 está
+# reenviado en el router. Con DuckDNS, actualizá el registro A antes de
+# levantar Caddy la primera vez.
+#
+# Reemplazar "cctv.midominio.com" por tu dominio propio o tu subdominio
+# DuckDNS (ej. "tuusuario.duckdns.org").
+
+cctv.midominio.com {
+    # --- API REST + UI de Frigate ---
+    # Todo lo que no sea el WebSocket de go2rtc va directo al puerto de
+    # Frigate (5000 por defecto).
+    reverse_proxy /api/* 127.0.0.1:5000
+    reverse_proxy / 127.0.0.1:5000
+
+    # --- Signaling WebSocket de go2rtc ---
+    # Esto es lo crítico para WebRTC: Caddy tiene que hacer el upgrade de
+    # la conexión HTTP a WebSocket (Connection: Upgrade / Upgrade: websocket)
+    # y NO debe bufferear ni cerrar la conexión por timeout mientras el
+    # stream está activo.
+    reverse_proxy /api/ws* 127.0.0.1:1984 {
+        header_up Connection {http.request.header.Connection}
+        header_up Upgrade {http.request.header.Upgrade}
+    }
+
+    # --- Basic Auth a nivel de proxy (opcional) ---
+    # Alternativa a manejar usuario/clave dentro de la app vía username/
+    # password de ConnectionConfig. Si preferís un token en vez de Basic
+    # Auth, usar el plugin caddy-security o validar el header
+    # "X-Api-Key" con un snippet @denied / respond, según tu setup.
+    #
+    # basicauth /* {
+    #     tu_usuario    $2a$14$hash_bcrypt_generado_con_caddy_hash_password
+    # }
+
+    encode gzip
+
+    log {
+        output file /var/log/caddy/cctv-access.log
+    }
+}
